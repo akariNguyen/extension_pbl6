@@ -2,6 +2,8 @@
 
 Project Manifest V3 độc lập, React + TypeScript + Vite + Tailwind + Lucide. Chỉ gọi backend U-PIG (repo `BEPBL6`) chạy trên máy bạn hoặc trong mạng LAN.
 
+Sáu repo của dự án nối với nhau thế nào và chạy theo thứ tự nào: xem mục "Toàn bộ hệ thống" ở đầu [README của BEPBL6](https://github.com/SongHao-afk/BEPBL6#toàn-bộ-hệ-thống).
+
 ## Cài đặt trên Windows PowerShell
 
 Cần Node.js 22.12+ hoặc 24+. Dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`.
