@@ -1,28 +1,28 @@
 # PhishGuard AI — Chrome / Edge extension
 
-Project Manifest V3 độc lập, React + TypeScript + Vite + Tailwind + Lucide. Không sửa frontend hoặc backend.
+Project Manifest V3 độc lập, React + TypeScript + Vite + Tailwind + Lucide. Chỉ gọi backend U-PIG (repo `BEPBL6`) chạy trên máy bạn hoặc trong mạng LAN.
 
 ## Cài đặt trên Windows PowerShell
 
 Cần Node.js 22.12+ hoặc 24+. Dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`.
 
 ```powershell
-cd D:\HocKi7\PBL6\web\phishguard_extension
+cd PBL6_extension
 npm.cmd install
 npm.cmd run build
 ```
 
-Mở `chrome://extensions` (Edge: `edge://extensions`), bật **Developer mode**, chọn **Load unpacked** và thư mục `phishguard_extension\dist`. Ghim biểu tượng PhishGuard, mở website HTTP/HTTPS, nhấn biểu tượng rồi **Scan Current Website**.
+Mở `chrome://extensions` (Edge: `edge://extensions`), bật **Developer mode**, chọn **Load unpacked** và thư mục `PBL6_extension\dist`. Ghim biểu tượng PhishGuard. Vào **Settings**, nhập **API Base URL** (địa chỉ BEPBL6, ví dụ `http://192.168.2.156:8010`) và **U-PIG API key** (`API_KEY` trong `.env` của BEPBL6), rồi bấm **Test connection**.
 
 Sau khi cập nhật source: build lại, bấm Reload extension tại trang quản lý extension. `npm.cmd run dev` tự build khi source đổi; không load source hoặc Vite dev server làm extension.
 
 ## Tích hợp backend
 
-Mặc định `http://103.157.205.235:1806`. Extension đọc `/openapi.json` để chọn đúng API đã đối chiếu với source hiện có; không thử endpoint khác khi inference thất bại.
+Mặc định là địa chỉ BEPBL6 trong mạng LAN, đặt ở `DEFAULT_SETTINGS.apiBase` (`src/services/storage.ts`); đổi được trong Settings. Extension chỉ được gọi các host có trong `host_permissions` của `manifest.json`: khi IP của máy chạy BEPBL6 đổi, thêm `http://<IP mới>/*` vào đó, build lại và Reload extension. HTTP thường chỉ được phép với localhost và địa chỉ LAN riêng (10.x, 172.16–31.x, 192.168.x); host khác phải dùng HTTPS. Extension đọc `/openapi.json` để chọn đúng API đã đối chiếu với source hiện có; không thử endpoint khác khi inference thất bại.
 
 | Backend | Model information | Scan | Screenshot |
 | --- | --- | --- | --- |
-| U-PIG, thư mục `../be upig` | `GET /api/v1/model` | `POST /api/v1/scans` với `{url}`, sau đó poll `GET /api/v1/scans/{scan_id}` | `GET /api/v1/screenshots/{preview_id}` |
+| U-PIG, repo `BEPBL6` | `GET /api/v1/model` | `POST /api/v1/scans` với `{url}`, sau đó poll `GET /api/v1/scans/{scan_id}` | `GET /api/v1/screenshots/{preview_id}` |
 | CrossPhire, thư mục `../PhishGuard_Backend` | `GET /model-info` | `POST /scan` với `{url}` | `GET /scans/{scan_id}/screenshot` |
 
 Cả hai dùng `GET /health`. **Settings → Test connection** kiểm tra health và metadata model. U-PIG trả một chế độ suy luận đã chọn; các chế độ khác hiển thị **Not returned**, không bịa xác suất. CrossPhire hiển thị từng chế độ có dữ liệu. Adapter kiểm label, xác suất, bằng chứng và mode trước khi đưa lên UI. Giữ nguyên nhãn backend vì U-PIG dùng threshold riêng từng mode, không tự áp threshold 50%.
@@ -32,16 +32,16 @@ Không train hoặc chạy PyTorch trong extension. Khi backend hoặc model ch�
 ## Chức năng và quyền
 
 - Popup 400px: website hiện tại, skeleton, prediction, xác suất, inference mode, timestamp, ảnh xem trước và cảnh báo phishing.
-- Quét thủ công; offscreen document tạo Web Worker để tiếp tục quét khi đóng popup. Timeout toàn lượt 360 giây; watchdog xử lý lượt bị gián đoạn. Chỉ một lượt đồng thời; nhấn trùng không gửi thêm request.
+- Tự quét: mỗi website tải xong được quét không kèm nhận diện thương hiệu (gửi `"brand": false`). BENIGN chỉ đặt badge `OK`; PHISHING đặt badge `WARN` và mở một cửa sổ cảnh báo (một lần cho mỗi website trong một phiên trình duyệt). Tab đã mở sẵn được quét khi extension vừa nạp hoặc khi chuyển sang tab đó. Không tự quét: trang localhost/LAN và trang kết quả của công cụ tìm kiếm (Google, Bing, Yahoo Search, DuckDuckGo, Brave Search, Baidu, Cốc Cốc, Yandex). Tắt bằng ô **Automatic scan** trong Settings.
+- Thương hiệu chỉ được nhận diện khi bấm **Identify brand** trong popup (quét lại kèm thương hiệu, có thể mất vài phút). **Scan Current Website** quét tay, không kèm thương hiệu.
+- Offscreen document tạo Web Worker để tiếp tục quét khi đóng popup. Timeout toàn lượt 360 giây; watchdog xử lý lượt bị gián đoạn. Chỉ một lượt đồng thời; nhấn trùng không gửi thêm request.
 - Badge riêng từng tab: `...`, `OK`, `WARN`, `!`. Đổi URL sẽ xóa trạng thái, không gắn kết quả cũ vào trang mới.
 - Lịch sử `chrome.storage.local`: URL bỏ query/fragment, domain, prediction, probability, model, mode, timestamp, status; tìm kiếm, lọc, xóa từng bản ghi hoặc toàn bộ; giới hạn 10–500.
-- URL đầy đủ và trạng thái quét chỉ nằm trong `storage.session`; không lưu HTML, ảnh hoặc API key vào lịch sử. Không tự gửi lại lượt quét khi khởi động lại Chrome/reload extension.
-- Auto Scan tắt. Notifications mặc định tắt; chỉ xin optional permission khi người dùng bật và lưu. Không tự chặn/đóng/chuyển hướng website.
+- URL đầy đủ và trạng thái quét chỉ nằm trong `storage.session`; không lưu HTML, ảnh hoặc API key vào lịch sử.
+- Khi bật tự quét, địa chỉ mỗi website bạn mở được gửi tới backend của bạn. Notifications mặc định tắt; chỉ xin optional permission khi người dùng bật và lưu. Không tự chặn/đóng/chuyển hướng website.
 - Dashboard mở URL đã cấu hình (mặc định `http://localhost:5173`); lịch sử extension độc lập với frontend.
 
-Manifest allows localhost, 127.0.0.1 and the configured VPS HTTP host, plus activeTab, storage, offscreen and alarms. Host permissions do not restrict ports.
-
-For a new HTTPS backend add its exact host to manifest.json, rebuild and reload. Remote HTTP is allowed only for the configured VPS scanner origin.
+Quyền trong manifest: `activeTab`, `tabs` (đọc địa chỉ tab để tự quét), `storage`, `offscreen`, `alarms`; host: localhost, 127.0.0.1 và các IP LAN của backend đã khai báo. Host permission không giới hạn cổng. Với backend mới, thêm đúng host của nó vào `manifest.json`, build lại và Reload.
 
 Enter the U-PIG API key in Settings. It is saved in extension settings and sent only to U-PIG API routes, not scan history. Use an authenticated server proxy for public distribution.
 
@@ -67,22 +67,11 @@ Giới hạn kiểm thử: popup gốc của toolbar không render ổn định 
 Chrome giới hạn thời gian chờ fetch ở service worker; request dài và polling chạy trong Web Worker thuộc offscreen document. Xem [Chrome service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
 
 Source, cấu hình, test và output build là các file cần thiết; không tạo ZIP trùng lặp. `dist/` là thư mục load unpacked.
-# PBL6_extension
 
-## U-PIG Custom CNN backend
+## API key khi build
 
-Supports be/upig_phase2_resume_8epoch at http://103.157.205.235:1806. Brand Lookup results are displayed separately from the model verdict; unavailable or disabled lookup does not change that verdict. Allow up to six minutes for capture and optional Brand Lookup. Model architecture comes from backend metadata. This backend captures screenshots for inference but does not return screenshot previews.
+Tệp `.env.local` (không đưa lên git) có thể đặt `UPIG_API_KEY`. Khi build, khóa này được ghi vào `dist/local-config.json` và extension dùng nó khi Settings chưa có khóa cho backend mặc định. Bản build như vậy chứa khóa: không chia sẻ thư mục `dist` đó; build không có biến này nếu cần phát hành.
 
-For the web frontend, set CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 in the backend .env and restart it. Extension scan history and web scan history remain separate; brand lookup payloads are not persisted in history.
+## Hiển thị thương hiệu
 
-## VPS connection
-
-Default scanner API: http://103.157.205.235:1806. Existing default localhost:8000 settings migrate to the VPS; other custom addresses are preserved. Settings includes a U-PIG API key input. Manifest permits the VPS HTTP host; other remote HTTP hosts remain blocked.
-
-Brand Search: http://103.157.205.235:8765 (link in Settings). Scan results receive brand analysis through U-PIG. The ChatGPT worker popup described in the server instructions belongs to a separate worker extension; this scanner does not consume worker jobs.
-
-For this local installation, ignored `.env.local` can set `UPIG_API_KEY`. Building emits a private `dist/local-config.json`; the extension uses that key when the default VPS has no key in Settings. Custom servers keep their own keys. Rebuild and reload after changing the local file. This local build contains the configured key; create a build without that variable for public distribution.
-
-## Brand identification display
-
-Scans consume normalized `result.brand_analysis` from the U-PIG API, as defined in `../bephishing/app/brand_lookup.py`; the browser does not create a duplicate brand-service job. Both clients display the brand name, organization, registered domain, aliases, reported official domains, logo (bounded raster data or a returned HTTP(S) URL), confidence, original reasoning and expandable verification sources. Failed logos show a placeholder. Official-domain matching and the upstream official-site opinion remain separate, and neither changes the U-PIG verdict. Pending, missing, UNKNOWN and UNAVAILABLE brand data have explicit states. Brand payloads remain excluded from local scan history.
+Extension đọc `result.brand_analysis` từ API U-PIG (`app/brand_analysis.py` trong BEPBL6, provider `brand_discovery`) và không tự gọi dịch vụ thương hiệu nào. Thẻ thương hiệu hiện tên, tên miền đã quét, các tên miền chính thức trong BKB, logo BKB và ghi chú về câu trả lời của máy Brand_Discovery (xem README của BEPBL6). Kết quả thương hiệu không làm đổi nhãn của U-PIG và không được lưu vào lịch sử.

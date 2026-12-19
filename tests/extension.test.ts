@@ -49,7 +49,7 @@ test('backend configuration restricts remote transport and generates exact host 
   assert.equal(backendPattern('https://api.example.com/base'), 'https://api.example.com/*')
   assert.equal(apiBaseUrl('http://172.20.10.5:8010/'), 'http://172.20.10.5:8010')
   assert.equal(backendPattern('http://172.20.10.5:8010'), 'http://172.20.10.5/*')
-  assert.throws(() => apiBaseUrl('http://103.157.205.235:1806'))
+  assert.throws(() => apiBaseUrl('http://8.8.8.8:8010'))
   assert.throws(() => apiBaseUrl('http://remote.example'))
   assert.throws(() => apiBaseUrl('https://key@example.com'))
 })
@@ -75,7 +75,8 @@ test('HTTP errors, invalid JSON and timeout are actionable', async () => {
 })
 
 test('background isolates tab results, serializes scans and persists bounded sanitized history', async () => {
-  const local: Record<string, unknown> = {}, session: Record<string, unknown> = {}, badges: Record<number, string> = {}
+  // Automatic scan is off here: this test follows scans the user starts.
+  const local: Record<string, unknown> = { settings: { autoScan: false } }, session: Record<string, unknown> = {}, badges: Record<number, string> = {}
   const tabs = new Map<number, { id: number; url: string }>([[1, { id: 1, url: 'https://example.com/a?token=secret' }], [2, { id: 2, url: 'https://other.example/' }]])
   type Listener = (...args: any[]) => any
   const event = () => { const listeners: Listener[] = []; return { addListener: (fn: Listener) => listeners.push(fn), emit: (...args: any[]) => listeners.map((fn) => fn(...args)), listeners } }
@@ -84,7 +85,7 @@ test('background isolates tab results, serializes scans and persists bounded san
   const originalChrome = globalThis.chrome
   let offscreenClosed = 0, offscreenCreated = 0
   globalThis.chrome = {
-    runtime: { id: 'test', getURL: (path: string) => `chrome-extension://test/${path}`, getContexts: async () => [{}], ContextType: { OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT' }, onMessage, sendMessage: async () => {} },
+    runtime: { id: 'test', getURL: (path: string) => `chrome-extension://test/${path}`, getContexts: async () => [{}], ContextType: { OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT' }, onMessage, onInstalled: event(), onStartup: event(), sendMessage: async () => {} },
     storage: { local: area(local), session: area(session) },
     action: { setBadgeText: async ({ tabId, text }: { tabId: number; text: string }) => { badges[tabId] = text }, setBadgeBackgroundColor: async () => {} },
     tabs: { get: async (id: number) => { if (!tabs.has(id)) throw new Error('Tab missing'); return tabs.get(id) }, onUpdated, onRemoved, onActivated },
@@ -322,7 +323,8 @@ test('production manifest references built entries with minimal permissions', ()
   const manifest = JSON.parse(readFileSync('dist/manifest.json', 'utf8'))
   assert.equal(manifest.manifest_version, 3)
   for (const file of [manifest.action.default_popup, manifest.background.service_worker, manifest.icons['128'], 'offscreen.html']) assert.equal(existsSync(`dist/${file}`), true, file)
-  assert.equal(manifest.permissions.includes('tabs'), false)
+  // 'tabs' lets the automatic scan read the address of a tab that finished loading; no access to page content.
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'alarms', 'offscreen', 'storage', 'tabs'])
   assert.equal(manifest.host_permissions.some((host: string) => host.includes('*://*') || host.includes('<all_urls>')), false)
   const background = readFileSync('dist/background.js', 'utf8')
   assert.equal(background.includes('onMessage'), true)
