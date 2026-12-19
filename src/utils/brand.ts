@@ -44,9 +44,43 @@ function logo(value: unknown): BrandLogo[] {
   const url = sourceLink(data.url)
   return url || dataUri ? [{ url, dataUri, verified: data.verified === true }] : []
 }
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+}
+/**
+ * `brand_analysis` that U-PIG fills from its local Brand_Discovery (provider "brand_discovery"), which replaced ChatGPT.
+ * A candidate whose BKB domains include the scanned host reads as the official domain; the only candidate with
+ * other BKB domains reads as suspected impersonation. Brand_Discovery itself never verifies who owns the website.
+ */
+function fromBrandDiscovery(data: Record<string, unknown>): BrandAnalysis {
+  const candidates = (Array.isArray(data.candidates) ? data.candidates as unknown[] : []).flatMap((item) => { const row = record(item); return row ? [row] : [] })
+  const match = data.status === 'POSSIBLE_EXISTING' ? candidates.find((item) => item.domain_in_bkb === true) ?? candidates[0] : undefined
+  const inBkb = typeof match?.domain_in_bkb === 'boolean' ? match.domain_in_bkb : undefined
+  const brandName = match ? text(data.brand_name, 200) ?? text(match.name, 200) : data.status === 'NEEDS_VERIFICATION' ? text(data.site_name, 200) : undefined
+  const others = candidates.filter((item) => item !== match).flatMap((item) => text(item.name, 200) ?? [])
+  // What the BIR server on the LAN (Brand_Discovery) answered for this scan; without it only local BKB matches are shown.
+  const verdict = record(data.bkb), reason = text(verdict?.classification_reason, 60) ?? ''
+  const remote = reason === 'REMOTE_BIR'
+    ? verdict?.status === 'POSSIBLE_EXISTING' ? `BIR server: the brand is in the BKB${text(verdict.brand_name, 200) ? ` (${text(verdict.brand_name, 200)})` : ''}.`
+      : verdict?.status === 'NOT_FOUND' ? 'BIR server: no matching brand in the BKB.' : 'BIR server: not enough evidence for a conclusion.'
+    : reason === 'REMOTE_BUSY' ? 'BIR server was busy and gave no answer; only local BKB matches are shown.'
+      : reason.startsWith('REMOTE_') ? 'BIR server gave no usable answer; only local BKB matches are shown.' : undefined
+  const notes = [match && others.length ? `Other possible brands in the BKB: ${others.join(', ')}.` : undefined, remote].filter(Boolean).join(' ')
+  return {
+    status: data.status === 'UNAVAILABLE' ? 'UNAVAILABLE' : !brandName ? 'UNKNOWN'
+      : inBkb ? 'OFFICIAL_DOMAIN' : inBkb === false && candidates.length === 1 ? 'SUSPECTED_IMPERSONATION' : 'BRAND_IDENTIFIED',
+    brandName, registeredDomain: text(data.registered_domain, 253), aliases: [],
+    logos: Array.isArray(data.logos) && (data.logo_brand_id == null || data.logo_brand_id === match?.brand_id) ? data.logos.slice(0, 3).flatMap(logo) : [],
+    description: match ? undefined : text(record(data.candidate_profile)?.description_hint),
+    reasoning: notes || undefined,
+    officialDomains: Array.isArray(match?.domains) ? match.domains.slice(0, 20).flatMap((item: unknown) => text(item, 253) ?? []) : [],
+    domainInOfficialList: inBkb, sources: [],
+  }
+}
 export function adaptBrandAnalysis(raw: unknown): BrandAnalysis | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const data = raw as Record<string, unknown>
+  if (data.provider === 'brand_discovery') return typeof data.status === 'string' ? fromBrandDiscovery(data) : undefined
   if (typeof data.status !== 'string' || !Object.hasOwn(BRAND_STATUS_LABELS, data.status)) return undefined
   return {
     status: data.status as BrandAnalysis['status'],

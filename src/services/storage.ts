@@ -1,5 +1,5 @@
 import type { HistoryEntry, Settings } from '../types/api'
-export const DEFAULT_SETTINGS: Settings = { apiBase: 'http://103.157.205.235:1806', dashboardUrl: 'http://localhost:5173', apiKey: '', notifications: false, historyLimit: 100 }
+export const DEFAULT_SETTINGS: Settings = { apiBase: 'http://192.168.2.156:8010', dashboardUrl: 'http://192.168.2.156:5173', apiKey: '', notifications: false, historyLimit: 100, autoScan: true }
 let localKey: Promise<string> | undefined
 function getLocalKey(): Promise<string> {
   return localKey ??= (async () => {

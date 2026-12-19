@@ -47,9 +47,9 @@ test('website validation and identity prevent stale URL results', () => {
 test('backend configuration restricts remote transport and generates exact host patterns', () => {
   assert.equal(apiBaseUrl('http://127.0.0.1:8000/'), 'http://127.0.0.1:8000')
   assert.equal(backendPattern('https://api.example.com/base'), 'https://api.example.com/*')
-  assert.equal(apiBaseUrl('http://103.157.205.235:1806/'), 'http://103.157.205.235:1806')
-  assert.equal(backendPattern('http://103.157.205.235:1806'), 'http://103.157.205.235/*')
-  assert.throws(() => apiBaseUrl('http://103.157.205.235:8765'))
+  assert.equal(apiBaseUrl('http://172.20.10.5:8010/'), 'http://172.20.10.5:8010')
+  assert.equal(backendPattern('http://172.20.10.5:8010'), 'http://172.20.10.5/*')
+  assert.throws(() => apiBaseUrl('http://103.157.205.235:1806'))
   assert.throws(() => apiBaseUrl('http://remote.example'))
   assert.throws(() => apiBaseUrl('https://key@example.com'))
 })
@@ -346,12 +346,12 @@ test('extension authenticates protected endpoints while frontend delegates crede
       if (path === '/api/v1/scans') return Response.json({ scan_id: id, status: 'queued' })
       return Response.json({ scan_id: id, status: 'completed', result: upigResponse() })
     }
-    await scanUrl('http://103.157.205.235:1806', 'https://example.org/', 10000, undefined, 'test-key')
+    await scanUrl('http://172.20.10.5:8010', 'https://example.org/', 10000, undefined, 'test-key')
     await scanWebsite('https://example.org/')
     assert.equal(calls.filter(path => path === '/api/v1/model').length, 2)
     assert.equal(calls.filter(path => path === '/api/v1/scans').length, 2)
     assert.equal(calls.filter(path => path === '/api/v1/scans/' + id).length, 2)
-    await request('http://103.157.205.235:1806', '/health', {}, 10000, 'test-key')
+    await request('http://172.20.10.5:8010', '/health', {}, 10000, 'test-key')
   } finally {
     globalThis.fetch = originalFetch
     if (storageDescriptor) Object.defineProperty(globalThis, 'sessionStorage', storageDescriptor)
@@ -377,6 +377,29 @@ test('brand adapters preserve the cloned backend contract and reject unsafe or o
   for (const status of ['OFFICIAL_DOMAIN', 'SUSPECTED_IMPERSONATION', 'BRAND_IDENTIFIED', 'UNKNOWN', 'UNAVAILABLE']) {
     assert.equal(adaptBrandAnalysis({ status })?.status, status)
   }
+})
+
+test('both clients read the Brand_Discovery brand_analysis that U-PIG returns', () => {
+  // Shape copied from BEPBL6 app/brand_analysis.py (provider "brand_discovery").
+  const paypal = { brand_id: 'lookup:Q483959', name: 'PayPal', match_sources: ['page_claim'], domains: ['paypal.com'], domain_in_bkb: false }
+  const base = { provider: 'brand_discovery', status: 'POSSIBLE_EXISTING', scope: 'PAGE', site_host: 'login.example.org', registered_domain: 'example.org',
+    site_name: 'PayPal', brand_name: 'PayPal', logos: [{ data_uri: 'data:image/png;base64,iVBORw0KGgo=', content_type: 'image/png' }],
+    identity_verified: false, candidates: [paypal], bkb: { status: 'NOT_CHECKED', classification_reason: 'BIR_NOT_CONFIGURED', brand_id: null, brand_name: null } }
+  const raw = { ...upigResponse(), brand_analysis: base }
+  const extension = adaptUpig(raw, 'U-PIG').brandAnalysis, frontend = adaptPrediction(raw, 'https://login.example.org/').brandAnalysis
+  assert.equal(extension?.status, 'SUSPECTED_IMPERSONATION'); assert.equal(frontend?.status, 'SUSPECTED_IMPERSONATION')
+  assert.equal(extension?.brandName, 'PayPal'); assert.equal(extension?.registeredDomain, 'example.org')
+  assert.deepEqual(extension?.officialDomains, ['paypal.com']); assert.equal(extension?.domainInOfficialList, false)
+  assert.equal(extension?.logos.length, 1); assert.equal(extension?.isOfficialSite, undefined)
+  assert.deepEqual(frontend?.bkb, { status: 'IN_BKB', brandId: 'lookup:Q483959', brandName: 'PayPal', matchedBy: 'name', domainInBkb: false })
+  const official = adaptBrandAnalysis({ ...base, candidates: [{ ...paypal, name: 'Other' }, { ...paypal, match_sources: ['bkb_domain'], domain_in_bkb: true }], brand_name: null, logos: [] })
+  assert.equal(official?.status, 'OFFICIAL_DOMAIN'); assert.equal(official?.brandName, 'PayPal'); assert.match(official?.reasoning ?? '', /Other/)
+  const ambiguous = adaptBrandAnalysis({ ...base, brand_name: null, candidates: [paypal, { ...paypal, name: 'Other' }] })
+  assert.equal(ambiguous?.status, 'BRAND_IDENTIFIED'); assert.equal(ambiguous?.brandName, 'PayPal')
+  const claim = adaptBrandAnalysis({ ...base, status: 'NEEDS_VERIFICATION', site_name: 'Example Shop', brand_name: null, candidates: [], logos: [], candidate_profile: { description_hint: 'A shop.' } })
+  assert.equal(claim?.status, 'BRAND_IDENTIFIED'); assert.equal(claim?.brandName, 'Example Shop'); assert.equal(claim?.description, 'A shop.')
+  assert.equal(adaptBrandAnalysis({ ...base, status: 'NOT_FOUND', site_name: null, brand_name: null, candidates: [], logos: [] })?.status, 'UNKNOWN')
+  assert.equal(adaptBrandAnalysis({ provider: 'brand_discovery', status: 'UNAVAILABLE' })?.status, 'UNAVAILABLE')
 })
 
 test('both brand cards render backend identity, aliases, logos, sources and independent domain evidence', () => {

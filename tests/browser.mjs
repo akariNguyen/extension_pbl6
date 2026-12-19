@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const base = process.env.PHISHGUARD_API_BASE || 'http://103.157.205.235:1806'
+const base = process.env.PHISHGUARD_API_BASE || 'http://172.20.10.5:8010'
 const executable = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 assert.ok(existsSync(executable), 'Set CHROME_PATH to a Chrome executable.')
 const profile = mkdtempSync(join(tmpdir(), 'phishguard-live-'))

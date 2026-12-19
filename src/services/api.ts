@@ -103,13 +103,13 @@ export function adaptUpig(raw: unknown, model: string): ScanResult {
     screenshotPath: path && /^\/api\/v1\/screenshots\/[a-f0-9]{32}$/.test(path) ? path : undefined,
   }
 }
-export async function scanUrl(base: string, url: string, timeout = SCAN_TIMEOUT_MS, onProgress?: (stage: ScanStage, result?: ScanResult) => void, apiKey = ''): Promise<ScanResult> {
+export async function scanUrl(base: string, url: string, timeout = SCAN_TIMEOUT_MS, onProgress?: (stage: ScanStage, result?: ScanResult) => void, apiKey = '', brand = true): Promise<ScanResult> {
   const signal = AbortSignal.timeout(timeout)
   const backend = await identifyBackend(base, signal)
   if (backend === 'crossphire') return adaptScan(await request(base, '/scan', { method: 'POST', body: JSON.stringify({ url }), signal }, timeout))
   if (url.length > 2048) throw new Error('U-PIG accepts website URLs up to 2048 characters.')
   const model = await modelInfo(base, backend, signal, apiKey)
-  let job = object(await request(base, '/api/v1/scans', { method: 'POST', body: JSON.stringify({ url }), signal }, 10000, apiKey))
+  let job = object(await request(base, '/api/v1/scans', { method: 'POST', body: JSON.stringify(brand ? { url } : { url, brand: false }), signal }, 10000, apiKey))
   const id = text(job.scan_id)
   if (!id || !/^[a-f0-9]{32}$/.test(id)) throw new Error('Backend returned an invalid U-PIG scan ID.')
   while (true) {

@@ -18,7 +18,9 @@ export function privateHistoryUrl(raw: string): string {
 export function apiBaseUrl(raw: string): string {
   const url = new URL(raw.trim())
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Use an HTTP(S) backend URL without credentials, query or fragment.')
-  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.origin !== 'http://103.157.205.235:1806') throw new Error('Remote backends must use HTTPS.')
+  // Plain HTTP only on this machine or a private LAN address (the backend runs on the LAN, never on a public server).
+  const lan = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(url.hostname)
+  if (url.protocol !== 'https:' && !lan && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('Remote backends must use HTTPS.')
   return url.href.replace(/\/+$/, '')
 }
 export function backendPattern(raw: string): string {

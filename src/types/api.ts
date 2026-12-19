@@ -31,15 +31,16 @@ export interface ScanResult {
   screenshotStatus?: string
 }
 export interface Health { status: string; modelLoaded: boolean; message?: string }
-export interface Settings { apiBase: string; apiKey?: string; dashboardUrl: string; notifications: boolean; historyLimit: number }
-export interface Job { apiKey?: string; id: string; tabId: number; url: string; apiBase: string; startedAt: number }
-export interface TabState { url: string; apiBase: string; jobId: string; startedAt: number; status: 'scanning' | 'complete' | 'error'; result?: ScanResult; stage?: ScanStage; error?: string }
+export interface Settings { apiBase: string; apiKey?: string; dashboardUrl: string; notifications: boolean; historyLimit: number; autoScan: boolean }
+// brand: also identify the brand (slow, only when the user asks); auto: started by page load, not by the user.
+export interface Job { apiKey?: string; id: string; tabId: number; url: string; apiBase: string; startedAt: number; brand?: boolean; auto?: boolean }
+export interface TabState { url: string; apiBase: string; jobId: string; startedAt: number; status: 'scanning' | 'complete' | 'error'; brand?: boolean; result?: ScanResult; stage?: ScanStage; error?: string }
 export interface HistoryEntry {
   id: string; url: string; domain: string; timestamp: string; status: 'complete' | 'error'
   prediction?: Prediction; probability?: number; model?: string; mode?: Mode; error?: string
 }
 export type Message =
-  | { type: 'START_SCAN'; tabId: number; url: string }
+  | { type: 'START_SCAN'; tabId: number; url: string; brand?: boolean }
   | { type: 'RUN_SCAN'; target: 'offscreen'; job: Job }
   | { type: 'SCAN_COMPLETE'; jobId: string; result?: ScanResult; error?: string }
   | { type: 'SCAN_PROGRESS'; jobId: string; stage: ScanStage; result?: ScanResult }
