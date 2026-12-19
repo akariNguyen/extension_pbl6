@@ -62,13 +62,15 @@ async function warn(url: string, probability: number) {
   await chrome.windows.create({ url: `popup.html?host=${encodeURIComponent(host)}&score=${formatProbability(probability)}#warning`, type: 'popup', width: 420, height: 470, focused: true }).catch(() => undefined)
 }
 const LOCAL_HOST = /^(localhost|\[.*\]|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/
+// Search result pages are lists of other websites, not a website to judge: never scanned automatically (manual scan stays).
+const SEARCH_ENGINE = /^(www\.)?(google\.[a-z]{2,3}(\.[a-z]{2})?|bing\.com|duckduckgo\.com|baidu\.com|coccoc\.com|yandex\.[a-z]{2,3})$|(^|\.)search\.yahoo\.com$|^search\.brave\.com$/
 // Page loaded: scan it without brand identification. Local and LAN pages (the backend, the dashboard) are skipped.
 async function autoScan(tabId: number, raw?: string) {
   if (!raw || !(await getSettings()).autoScan) return
   let url: string
   try { url = websiteUrl(raw) } catch { return }
   const host = new URL(url).hostname
-  if (LOCAL_HOST.test(host) || !host.includes('.')) return
+  if (LOCAL_HOST.test(host) || !host.includes('.') || SEARCH_ENGINE.test(host)) return
   const state = (await chrome.storage.session.get(stateKey(tabId)))[stateKey(tabId)] as TabState | undefined
   if (state?.url === url) return
   await startScan(tabId, url, false, true).catch(() => undefined)
